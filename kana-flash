@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>かなフラッシュカード</title>
+  <style>
+    body { font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; margin: 0; padding: 24px; background: #f6f7fb; }
+    .wrap { max-width: 720px; margin: 0 auto; }
+    h1 { margin: 0 0 12px; font-size: 20px; }
+    .card {
+      user-select: none;
+      background: white;
+      border-radius: 16px;
+      padding: 28px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+      text-align: center;
+      min-height: 220px;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+    }
+    .big { font-size: 96px; line-height: 1; margin: 8px 0; }
+    .sub { font-size: 24px; opacity: 0.85; }
+    .meta { margin-top: 6px; font-size: 16px; opacity: 0.7; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+    button, select, label {
+      border: 0;
+      border-radius: 12px;
+      padding: 10px 12px;
+      background: #111827;
+      color: white;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    button.secondary { background: #374151; }
+    button.light { background: #e5e7eb; color: #111827; }
+    select { background: #111827; }
+    label { background: transparent; color: #111827; padding: 0; display: flex; align-items: center; gap: 8px; }
+    input[type="checkbox"] { transform: scale(1.2); }
+    .hint { margin-top: 10px; font-size: 13px; opacity: 0.65; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>かなフラッシュカード（クリックでめくる）</h1>
+
+    <div class="card" id="card" title="クリックでめくる">
+      <div>
+        <div class="big" id="front">あ</div>
+        <div class="sub" id="back" style="display:none;">ア / a</div>
+        <div class="meta" id="meta">ひらがな</div>
+      </div>
+    </div>
+
+    <div class="row">
+      <button id="flipBtn">めくる</button>
+      <button id="nextBtn" class="secondary">つぎ</button>
+      <button id="randBtn" class="secondary">ランダム</button>
+      <button id="soundBtn" class="light">🔊 よむ</button>
+
+      <select id="modeSel" title="出題モード">
+        <option value="hira">ひらがな</option>
+        <option value="kata">カタカナ</option>
+        <option value="mix" selected>まぜる</option>
+      </select>
+
+      <label title="答えにローマ字を表示する/しない">
+        <input type="checkbox" id="romajiChk" checked />
+        ローマ字表示
+      </label>
+    </div>
+
+    <div class="hint">
+      ・カードをクリックでも「めくる」<br/>
+      ・「まぜる」にすると、ひら/カタがランダムに出ます<br/>
+      ・🔊はMacの音声が入っていれば読み上げます（環境によって声が変わります）
+    </div>
+  </div>
+
+<script>
+  // 最小構成：清音（あ〜ん）。必要なら濁音/拗音も追加できます。
+  const KANA = [
+    {h:"あ", k:"ア", r:"a"}, {h:"い", k:"イ", r:"i"}, {h:"う", k:"ウ", r:"u"}, {h:"え", k:"エ", r:"e"}, {h:"お", k:"オ", r:"o"},
+    {h:"か", k:"カ", r:"ka"}, {h:"き", k:"キ", r:"ki"}, {h:"く", k:"ク", r:"ku"}, {h:"け", k:"ケ", r:"ke"}, {h:"こ", k:"コ", r:"ko"},
+    {h:"さ", k:"サ", r:"sa"}, {h:"し", k:"シ", r:"shi"}, {h:"す", k:"ス", r:"su"}, {h:"せ", k:"セ", r:"se"}, {h:"そ", k:"ソ", r:"so"},
+    {h:"た", k:"タ", r:"ta"}, {h:"ち", k:"チ", r:"chi"}, {h:"つ", k:"ツ", r:"tsu"}, {h:"て", k:"テ", r:"te"}, {h:"と", k:"ト", r:"to"},
+    {h:"な", k:"ナ", r:"na"}, {h:"に", k:"ニ", r:"ni"}, {h:"ぬ", k:"ヌ", r:"nu"}, {h:"ね", k:"ネ", r:"ne"}, {h:"の", k:"ノ", r:"no"},
+    {h:"は", k:"ハ", r:"ha"}, {h:"ひ", k:"ヒ", r:"hi"}, {h:"ふ", k:"フ", r:"fu"}, {h:"へ", k:"ヘ", r:"he"}, {h:"ほ", k:"ホ", r:"ho"},
+    {h:"ま", k:"マ", r:"ma"}, {h:"み", k:"ミ", r:"mi"}, {h:"む", k:"ム", r:"mu"}, {h:"め", k:"メ", r:"me"}, {h:"も", k:"モ", r:"mo"},
+    {h:"や", k:"ヤ", r:"ya"}, {h:"ゆ", k:"ユ", r:"yu"}, {h:"よ", k:"ヨ", r:"yo"},
+    {h:"ら", k:"ラ", r:"ra"}, {h:"り", k:"リ", r:"ri"}, {h:"る", k:"ル", r:"ru"}, {h:"れ", k:"レ", r:"re"}, {h:"ろ", k:"ロ", r:"ro"},
+    {h:"わ", k:"ワ", r:"wa"}, {h:"を", k:"ヲ", r:"wo"}, {h:"ん", k:"ン", r:"n"},
+  ];
+
+  const els = {
+    card: document.getElementById("card"),
+    front: document.getElementById("front"),
+    back: document.getElementById("back"),
+    meta: document.getElementById("meta"),
+    flipBtn: document.getElementById("flipBtn"),
+    nextBtn: document.getElementById("nextBtn"),
+    randBtn: document.getElementById("randBtn"),
+    soundBtn: document.getElementById("soundBtn"),
+    modeSel: document.getElementById("modeSel"),
+    romajiChk: document.getElementById("romajiChk"),
+  };
+
+  let index = 0;
+  let showBack = false;
+  let askSide = "h"; // "h"=ひら出題 / "k"=カタ出題
+
+  function pickAskSide() {
+    const mode = els.modeSel.value;
+    if (mode === "hira") return "h";
+    if (mode === "kata") return "k";
+    return Math.random() < 0.5 ? "h" : "k"; // mix
+  }
+
+  function render() {
+    const item = KANA[index];
+    const romaji = els.romajiChk.checked ? ` / ${item.r}` : "";
+    const isHiraAsk = askSide === "h";
+
+    els.front.textContent = isHiraAsk ? item.h : item.k;
+    els.meta.textContent = isHiraAsk ? "ひらがな" : "カタカナ";
+
+    els.back.textContent = (isHiraAsk ? item.k : item.h) + romaji;
+
+    els.back.style.display = showBack ? "block" : "none";
+  }
+
+  function flip() {
+    showBack = !showBack;
+    render();
+  }
+
+  function next() {
+    index = (index + 1) % KANA.length;
+    showBack = false;
+    askSide = pickAskSide();
+    render();
+  }
+
+  function random() {
+    let nextIndex = index;
+    while (nextIndex === index && KANA.length > 1) {
+      nextIndex = Math.floor(Math.random() * KANA.length);
+    }
+    index = nextIndex;
+    showBack = false;
+    askSide = pickAskSide();
+    render();
+  }
+
+  function speak() {
+    const item = KANA[index];
+    const text = askSide === "h" ? item.h : item.k;
+
+    if (!("speechSynthesis" in window)) {
+      alert("このブラウザでは読み上げが使えません。");
+      return;
+    }
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "ja-JP";
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(u);
+  }
+
+  els.card.addEventListener("click", flip);
+  els.flipBtn.addEventListener("click", flip);
+  els.nextBtn.addEventListener("click", next);
+  els.randBtn.addEventListener("click", random);
+  els.soundBtn.addEventListener("click", speak);
+  els.modeSel.addEventListener("change", () => { askSide = pickAskSide(); render(); });
+  els.romajiChk.addEventListener("change", render);
+
+  // 初期表示
+  askSide = pickAskSide();
+  render();
+</script>
+</body>
+</html>
